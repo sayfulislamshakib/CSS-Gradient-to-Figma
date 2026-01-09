@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <style>
+        * {
+            box-sizing: border-box;
+            /* Disable text selection on all UI elements to prevent accidental selection when dragging */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            padding: 20px;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #content {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: monospace;
+            resize: none;
+            overflow: hidden;
+            /* Re-enable text selection only in the input area */
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #18A0FB;
+            box-shadow: 0 0 0 1px #18A0FB;
+        }
+
+        /* Error state styling for invalid input */
+        textarea.invalid,
+        textarea.invalid:focus {
+            border-color: #E00000 !important;
+            box-shadow: 0 0 0 1px #E00000 !important;
+        }
+
+        button {
+            padding: 8px 16px;
+            background-color: #18A0FB;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        button:hover {
+            background-color: #0D8DE3;
+        }
+
+        .label {
+            font-size: 12px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        #error-msg {
+            display: none;
+            color: #E00000;
+            font-size: 11px;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="content">
+        <div class="label">Paste CSS Gradient</div>
+        <textarea id="css-input" placeholder="Paste linear-gradient CSS..." rows="1"></textarea>
+        <div id="error-msg"></div>
+        <button id="create">Apply Gradient</button>
+    </div>
+
+    <script>
+        const textarea = document.getElementById('css-input');
+        const content = document.getElementById('content');
+        const errorMsg = document.getElementById('error-msg');
+
+        /**
+         * Validates CSS gradient input with detailed error messages
+         * @param {boolean} showError - Whether to display error messages to user
+         * @returns {boolean} - True if input is valid
+         */
+        function validateInput(showError = false) {
+            const val = textarea.value.trim();
+
+            // Check if input is empty
+            if (!val) {
+                if (showError) {
+                    textarea.classList.add('invalid');
+                    errorMsg.textContent = "Please paste CSS gradient first";
+                    errorMsg.style.display = 'block';
+                }
+                return false;
+            }
+
+            // Check for gradient function keyword
+            const hasGradientKeyword = /(?:linear|radial|conic|repeating-linear|repeating-radial|repeating-conic)-gradient/i.test(val);
+            if (!hasGradientKeyword) {
+                if (showError) {
+                    textarea.classList.add('invalid');
+                    errorMsg.textContent = "Missing gradient function (e.g., linear-gradient, radial-gradient)";
+                    errorMsg.style.display = 'block';
+                }
+                return false;
+            }
+
+            // Check for opening parenthesis
+            const hasOpenParen = /(?:linear|radial|conic|repeating-linear|repeating-radial|repeating-conic)-gradient\s*\(/i.test(val);
+            if (!hasOpenParen) {
+                if (showError) {
+                    textarea.classList.add('invalid');
+                    errorMsg.textContent = "Missing opening parenthesis '(' after gradient function";
+                    errorMsg.style.display = 'block';
+                }
+                return false;
+            }
+
+            // Check for color values (hex, rgb, hsl, or named colors)
+            const hasColor = /(?:#[0-9a-f]{3,8}|rgba?\s*\(|hsla?\s*\(|(?:red|blue|green|yellow|orange|purple|pink|black|white|gray|grey|transparent))/i.test(val);
+            if (!hasColor) {
+                if (showError) {
+                    textarea.classList.add('invalid');
+                    errorMsg.textContent = "No color values found (need at least 2 colors for a gradient)";
+                    errorMsg.style.display = 'block';
+                }
+                return false;
+            }
+
+            // Check for balanced parentheses
+            const openParens = (val.match(/\(/g) || []).length;
+            const closeParens = (val.match(/\)/g) || []).length;
+            if (openParens > closeParens) {
+                if (showError) {
+                    textarea.classList.add('invalid');
+                    errorMsg.textContent = `Missing closing parenthesis ')' - found ${openParens} '(' but only ${closeParens} ')'`;
+                    errorMsg.style.display = 'block';
+                }
+                return false;
+            }
+
+            // Input is valid
+            textarea.classList.remove('invalid');
+            errorMsg.style.display = 'none';
+            return true;
+        }
+
+        // Auto-resize textarea as user types
+        textarea.addEventListener('input', function () {
+            this.style.height = '0';
+            this.style.height = (this.scrollHeight + 2) + 'px';
+            validateInput(true);
+            updateSize();
+        });
+
+        // Handle button click - validate and send to plugin
+        document.getElementById('create').onclick = () => {
+            if (validateInput(true)) {
+                parent.postMessage({ pluginMessage: { type: 'create-gradient', css: textarea.value } }, '*');
+            } else {
+                updateSize(); // Resize to show error message
+            }
+        };
+
+        /**
+         * Dynamically resize plugin window to fit content
+         */
+        function updateSize() {
+            parent.postMessage({ pluginMessage: { type: 'resize', width: 300, height: content.offsetHeight + 40 } }, '*');
+        }
+
+        // Watch for content changes and auto-resize plugin window
+        const observer = new ResizeObserver(updateSize);
+        observer.observe(content);
+        observer.observe(textarea);
+        updateSize();
+    </script>
+</body>
+
+</html>
